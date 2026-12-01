@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "unitree-go2-control-gestures: hand-gesture control for the Unitree Go2 robot dog over Wi-Fi"
+type: software
+authors:
+  - family-names: "Lieker"
+    given-names: "Emma L. D."
+version: 2.6.2
+date-released: 2026-12-01
+license: MIT
+keywords:
+  - unitree
+  - go2
+  - robot dog
+  - quadruped
+  - robotics
+  - webrtc
+  - mediapipe
+  - hand gestures
+repository-code: "https://github.com/emmalieker/unitree-go2-control-gestures"

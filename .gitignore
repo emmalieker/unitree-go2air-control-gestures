@@ -1,0 +1,14 @@
+logs/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+*.bak
+
+# MediaPipe model, downloaded on first run
+hand_landmarker.task
+
+# raw demo video (the GIF is committed)
+*.mov
+*.MOV

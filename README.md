@@ -1,0 +1,83 @@
+# Unitree Go2 Control (Gestures) – hand-gesture control for the Go2 robot dog
+
+Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by its own front camera (or a laptop camera). There is a safety mode that limits which actions can be sent. This is the gesture version of [unitree-go2-control-keyboard](https://github.com/emmalieker/unitree-go2-control-keyboard): it uses the same action table and safety modes.
+
+![Demo: pointing both index fingers down makes the Go2 sit, pointing them up makes it stand again](Demo_Go2_gesture.gif)
+
+![Every gesture the script can detect, and which action each one is mapped to](docs/gestures.png)
+
+[MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) tracks up to two hands in the video. A gesture that is held for `HOLD_S` (default 0.8 s) is sent as a *virtual remote-control button press* on the `rt/wirelesscontroller` WebRTC topic. This is the same message the Unitree app sends when a remote is used, so it needs no jailbreak and no SDK/EDU access. Connection and video are handled by [unitree_webrtc_connect](https://github.com/legion1581/unitree_webrtc_connect). The controller message format comes from [legion1581/unitree_ui – remote-control.md](https://github.com/legion1581/unitree_ui/blob/main/docs/remote-control.md).
+
+> **Tested on:** Go2 Air, firmware < 1.1.12, macOS, over the local Wi-Fi network (STA mode). Sit Down, Stand up and heart → Love were tested live on the dog. X, both_fist and both_palm_up have had the least testing on real hands. Other models and firmware versions are untested. Firmware ≥ 1.1.15 needs a per-device AES key (see the library README).
+
+## Default gestures
+
+| Gesture | Action | Buttons | Mode class |
+|---|---|---|---|
+| `X` (wrists or index fingers crossed) | **Soft emergency stop (Damping)** – held only 0.3 s | L2+B | always allowed |
+| `both_point_up` | Reset / Stand up from a fall | L2+X | always allowed |
+| `both_point_down` | Sit Down | R1+B | stationary |
+| `heart` | Love | R2+Y | stationary |
+| `both_fist` | Greet | L1+A | stationary |
+| `both_palm_up` | Shake Hands | R2+B | stationary |
+| `both_victory` | Dance | L1+B | move (confirm with `y`) |
+| `both_point_left` | Turn left 360° in place (dog's left) | Sport API Move | move (confirm with `y`) |
+| `both_point_right` | Turn right 360° in place (dog's right) | Sport API Move | move (confirm with `y`) |
+
+The turns send the Sport API `Move` command (yaw rate `TURN_YAW_RATE`, default 0.8 rad/s) and stop with `StopMove` when the dog's IMU yaw has turned `TURN_DEG` (or after a timeout). The dog must be standing. The e-stop interrupts a turn.
+
+A gesture fires once per hold. To repeat it, lower your hands or change gesture, then show it again after the cooldown (`COOLDOWN_S`, default 2 s, after the action ends). Set `SKIP_IF_SAME = True` to block repeats.
+
+All other detectable gestures (one-hand shapes and `both_<shape>`) are listed as commented-out rows in `GESTURES`. Uncomment a row and give it an action label from `ACTIONS` to use it. Mapped or not, every detected gesture is shown in the video window and counted. Left and right always mean the **dog's** left and right, as its camera sees you (your right and left).
+
+## Safety modes
+
+![Safety modes: move includes stationary includes freeze; 0 and 1 work in every mode](docs/safety_modes.png)
+
+| Mode | What can be sent |
+|---|---|
+| `move` | Everything, including jumping, dancing and walking/running/stair modes (each waits for key `y`) |
+| `stationary` (default) | Moves in place: sit, stretch, shake hands, greet, love, lie down, plus everything in `freeze` |
+| `freeze` | No body motion: head light, searchlight, obstacle avoidance on/off, buzzer |
+
+- **The soft emergency stop (gesture `X` or key `0`) works in every mode**, ignores the cooldown and is sent even in `DRY_RUN`. The dog lowers itself and goes limp.
+- **Key `1` = Reset / Stand up from a fall also works in every mode.** Note that this one does move the body.
+- The start mode is approved in the terminal by typing `yes`. Actions not allowed in the current mode are shown as "blocked" and not sent.
+
+## Keys (video window focused)
+
+| Key | Function |
+|---|---|
+| `0` | Soft emergency stop (L2+B) |
+| `1` | Reset / Stand up from a fall (L2+X) |
+| `m`, then `y` | Pick the next mode, then approve it |
+| `y` | Confirm a move-class action |
+| `q` / Esc | Quit |
+
+## Setup
+
+```bash
+brew install portaudio        # macOS only; needed by a dependency of unitree_webrtc_connect
+pip install -r requirements.txt
+python3 go2_gesture.py
+```
+
+Put the robot and the laptop on the same Wi-Fi network and **close the Unitree app**, because the robot accepts only one WebRTC client at a time. The script finds the robot automatically. If that fails, set `ROBOT_IP` or `SERIAL_NUMBER` in the master values. The hand model (`hand_landmarker.task`) is downloaded next to the script on the first run.
+
+To try the gestures without the robot, set `ROBOT_CONNECT = False` and `CAMERA_SOURCE = 0` (laptop camera). Set `DRY_RUN = True` to detect and display gestures without sending them.
+
+## Configuration
+
+Everything is set in the **MASTER VALUES** block at the top of `go2_gesture.py`: connection, camera source, dry run, default mode, detection thresholds, hold and cooldown times, and the `GESTURES` mapping. The `ACTIONS` reference table `(label, buttons, mode class, how, duration_s)` sits directly below it. Every action sent is logged with timestamps to `logs/` (git-ignored).
+
+## Author
+
+Emma L. D. Lieker, 2026-12-01, version 2.6.2
+
+## License and citation
+
+[MIT](LICENSE). If you use this in your work, please cite it using [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
+
+## ⚠️ Disclaimer
+
+Use at your own risk. Gesture detection can misfire. Always keep a clear area around the robot and keep the physical remote in hand as an independent stop (L2+B). This project is not affiliated with Unitree Robotics.
