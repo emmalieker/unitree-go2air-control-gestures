@@ -2,7 +2,7 @@
 
 Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by its own front camera (or a laptop camera). There is a safety mode that limits which actions can be sent. This is the gesture version of [unitree-go2-control-keyboard](https://github.com/emmalieker/unitree-go2-control-keyboard): it uses the same action table and safety modes.
 
-![Demo: pointing both index fingers down makes the Go2 sit, pointing them up makes it stand again](Demo_Go2_gesture.gif)
+![Demo: pointing both index fingers down makes the Go2 sit, pointing them up makes it stand again](Demo_Go2_gesture_loop.gif)
 
 ![Every gesture the script can detect, and which action each one is mapped to](docs/gestures.png)
 
