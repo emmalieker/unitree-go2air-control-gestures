@@ -22,20 +22,21 @@ Default mapping: X -> Soft emergency stop (ESTOP_HOLD_S, ignores busy/cooldown),
 both_point_down -> Sit Down, both_point_up -> Reset / Stand up from a fall,
 heart -> Love, both_fist -> Greet, both_palm_up -> Shake Hands,
 both_victory -> Dance, both_point_left / both_point_right -> Turn left / right in place
-(Dance and the turns are move-class: move mode + key y).
+(Dance and the turns are move-class: sent only in move mode, no extra key press).
 high_five = open hand, fingers up; palm_up = open hand, fingers down or forward.
 Mapped or not, every detected gesture is shown in the window and counted.
 
 Modes (as in the action menu)
   freeze     : NO body motion. Only light, obstacle avoidance and buzzer.
   stationary : moves IN PLACE (no walking/jumping), plus everything in freeze.
-  move       : ALL actions. Each move-class gesture waits for key y (CONFIRM_MOVE).
+  move       : ALL actions. Move-class gestures are sent directly (both hands are busy).
   The start mode is approved in the terminal by typing 'yes'.
   Actions not allowed in the current mode are shown as "blocked" and not sent.
 
 Keys (video window must be focused; keys send even in DRY_RUN)
   0 = DAMPING (L2+B, soft e-stop)   1 = Reset / Stand up from a fall (L2+X)
-  m = pick next mode, then y to approve   y = confirm   q / Esc = quit
+  2 = Sit Down (R1+B; blocked in freeze mode)
+  m = pick next mode, then y to approve   q / Esc = quit
 
 Video window: hand skeletons, "Hands: n/2", mode, per-hand shape and index angle,
 hold bar, detected gesture -> action in large text, tally per gesture, status, FPS.
@@ -46,7 +47,7 @@ Unitree app closed (only one WebRTC client at a time). DRY_RUN = True sends no g
 Requires: pip install unitree_webrtc_connect mediapipe opencv-python
 Run:      python3 go2_gesture.py
 
-Author: Emma L. D. Lieker, 2026-12-01, Version 2.6.2
+Author: Emma L. D. Lieker, 2026-12-01, Version 2.7.0
 """
 
 # =============================================================================
@@ -61,8 +62,7 @@ ROBOT_CONNECT  = True           # False = test gestures with a local camera, no 
 
 DRY_RUN        = False          # True = detect + display only; gestures send nothing (keys still send)
 DEFAULT_MODE   = "stationary"   # "freeze" | "stationary" | "move"
-CONFIRM_MOVE   = True           # move-class gestures wait for key y
-CONFIRM_WINDOW_S = 5.0          # time to press y (move actions and mode changes)
+CONFIRM_WINDOW_S = 5.0          # time to press y after m (mode changes)
 
 MIN_DETECTION_CONF = 0.6        # MediaPipe defaults are 0.5
 MIN_PRESENCE_CONF  = 0.5
@@ -127,6 +127,8 @@ ESTOP_KEY      = "0"            # window key -> ESTOP_ACTION (works in every mod
 ESTOP_ACTION   = "Soft emergency stop"
 RESET_KEY      = "1"            # window key -> RESET_ACTION
 RESET_ACTION   = "Reset / Stand up from a fall"
+SIT_KEY        = "2"            # window key -> SIT_ACTION (only where the mode allows it)
+SIT_ACTION     = "Sit Down"
 
 PRESS_S        = 0.5            # normal press duration
 LONG_PRESS_S   = 3.5            # for "long press" actions
@@ -194,7 +196,7 @@ MODE_TEXT = {
                   "lie down. No walking, jumping or dancing. The body and legs WILL move.",
     "move":       "ALL actions enabled, including Pounce, Jump Forward, Dance and walking/"
                   "running modes. The dog can leave its spot. Use only in a large clear "
-                  "area. Each of these waits for key y.",
+                  "area. Move gestures are sent WITHOUT a key press.",
 }
 KEYS_BITMAP    = ["R1", "L1", "Start", "Select", "R2", "L2", "F1", "F2",
                   "A", "B", "X", "Y", "Up", "Right", "Down", "Left"]  # bits 0..15
@@ -281,7 +283,10 @@ if not _DOG_CAM and not isinstance(CAMERA_SOURCE, int):
     sys.exit('CAMERA_SOURCE must be "dog" or a camera number (0, 1, ...)')
 if _DOG_CAM and not ROBOT_CONNECT:
     sys.exit('ROBOT_CONNECT = False needs a local camera (CAMERA_SOURCE = 0, 1, ...)')
+if SIT_ACTION.lower() not in _BY_LABEL:
+    sys.exit(f"SIT_ACTION {SIT_ACTION!r} is not a label in ACTIONS")
 _ESTOP, _RESET = _BY_LABEL[ESTOP_ACTION.lower()], _BY_LABEL[RESET_ACTION.lower()]
+_SIT = _BY_LABEL[SIT_ACTION.lower()]
 
 
 def allowed(cls, mode):
@@ -540,14 +545,14 @@ def main():
     counted, fired = False, False                # this hold: counted / action sent
     tally, shown, shown_until = {}, "", 0.0      # detections per gesture; big label on screen
     busy, busy_dur, cool_until, last_sent = None, 0.0, 0.0, None
-    pending = None                               # ("action", row, until) or ("mode", m, until)
+    pending = None                               # ("mode", m, until): mode change waiting for y
     msg, msg_until = "", 0.0              # last event, shown for a few seconds
     blank = np.full((360, 640, 3), 40, np.uint8)
     cv2.putText(blank, "waiting for video...  q = quit", (20, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.8, _WHITE, 2)
     cv2.imshow("Go2 gesture control", blank)    # window exists early so keys work
     print(f"Running in mode {mode}, camera {CAMERA_SOURCE}"
           f"{'' if ROBOT_CONNECT else ', NO ROBOT'}. {'DRY RUN - gestures send nothing. ' if DRY_RUN else ''}"
-          f"Keys: {ESTOP_KEY} = EMERGENCY STOP, {RESET_KEY} = RESET, m = mode, y = confirm, q = quit. "
+          f"Keys: {ESTOP_KEY} = EMERGENCY STOP, {RESET_KEY} = RESET, {SIT_KEY} = SIT, m = mode (y approves), q = quit. "
           f"Log: {_LOG_PATH}")
 
     def dispatch(row, now, by_key=False):
@@ -629,9 +634,6 @@ def main():
                     fired, msg_until = True, now + 3.0
                     if SKIP_IF_SAME and lab == last_sent:
                         msg = f"already sent: {lab}"
-                    elif row[2] == "move" and CONFIRM_MOVE:
-                        pending = ("action", row, now + CONFIRM_WINDOW_S)
-                        msg = ""
                     else:
                         msg = dispatch(row, now)
                 if pending and now > pending[2]:
@@ -648,11 +650,10 @@ def main():
                 cv2.putText(view, f"MODE: {mode.upper()}", (170, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9,
                             _YEL, 2)
                 if pending:
-                    what = (f"Press y to send {pending[1][0]}" if pending[0] == "action"
-                            else f"Press y to approve mode {pending[1].upper()}")
+                    what = f"Press y to approve mode {pending[1].upper()}"
                     cv2.putText(view, f"{what} ({pending[2] - now:.0f}s)", (10, 150),
                                 cv2.FONT_HERSHEY_SIMPLEX, 1.0, _YEL, 3)
-                cv2.putText(view, f"{status}   {fps:.0f} fps   {ESTOP_KEY} = STOP   {RESET_KEY} = RESET   "
+                cv2.putText(view, f"{status}   {fps:.0f} fps   {ESTOP_KEY} = STOP   {RESET_KEY} = RESET   {SIT_KEY} = SIT   "
                             f"m = mode   q = quit"
                             + ("   [DRY RUN]" if DRY_RUN else ""),
                             (10, h0 - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 2)
@@ -675,16 +676,18 @@ def main():
                 pending = None
                 msg, msg_until = dispatch(_ESTOP if key == ord(ESTOP_KEY) else _RESET, now, True), now + 3.0
                 print(msg)
+            elif key == ord(SIT_KEY):
+                msg = (dispatch(_SIT, now, True) if allowed(_SIT[2], mode)
+                       else f"blocked in {mode}: {_SIT[0]}")
+                msg_until = now + 3.0
+                print(msg)
             elif key == ord("m"):
                 nxt = _MODES[(_MODES.index(mode) + 1) % len(_MODES)]
                 pending = ("mode", nxt, now + CONFIRM_WINDOW_S)
                 print(f"\nMode {nxt.upper()}: {MODE_TEXT[nxt]}\nPress y in the video window to approve.")
             elif key == ord("y") and pending and now <= pending[2]:
-                if pending[0] == "mode":
-                    mode, msg = pending[1], f"mode approved: {pending[1]}"
-                    log.writerow([stamp(), "-", "-", msg])
-                else:
-                    msg = dispatch(pending[1], now)
+                mode, msg = pending[1], f"mode approved: {pending[1]}"
+                log.writerow([stamp(), "-", "-", msg])
                 pending, msg_until = None, now + 3.0
                 print(msg)
             elif key in (ord("q"), 27):

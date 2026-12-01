@@ -20,9 +20,9 @@ Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by i
 | `heart` | Love | R2+Y | stationary |
 | `both_fist` | Greet | L1+A | stationary |
 | `both_palm_up` | Shake Hands | R2+B | stationary |
-| `both_victory` | Dance | L1+B | move (confirm with `y`) |
-| `both_point_left` | Turn left 360° in place (dog's left) | Sport API Move | move (confirm with `y`) |
-| `both_point_right` | Turn right 360° in place (dog's right) | Sport API Move | move (confirm with `y`) |
+| `both_victory` | Dance | L1+B | move |
+| `both_point_left` | Turn left 360° in place (dog's left) | Sport API Move | move |
+| `both_point_right` | Turn right 360° in place (dog's right) | Sport API Move | move |
 
 The turns send the Sport API `Move` command (yaw rate `TURN_YAW_RATE`, default 0.8 rad/s) and stop with `StopMove` when the dog's IMU yaw has turned `TURN_DEG` (or after a timeout). The dog must be standing. The e-stop interrupts a turn.
 
@@ -36,7 +36,7 @@ All other detectable gestures (one-hand shapes and `both_<shape>`) are listed as
 
 | Mode | What can be sent |
 |---|---|
-| `move` | Everything, including jumping, dancing and walking/running/stair modes (each waits for key `y`) |
+| `move` | Everything, including jumping, dancing and walking/running/stair modes (gestures are sent directly, no key press, because both hands are busy) |
 | `stationary` (default) | Moves in place: sit, stretch, shake hands, greet, love, lie down, plus everything in `freeze` |
 | `freeze` | No body motion: head light, searchlight, obstacle avoidance on/off, buzzer |
 
@@ -50,8 +50,8 @@ All other detectable gestures (one-hand shapes and `both_<shape>`) are listed as
 |---|---|
 | `0` | Soft emergency stop (L2+B) |
 | `1` | Reset / Stand up from a fall (L2+X) |
+| `2` | Sit Down (R1+B), blocked in `freeze` |
 | `m`, then `y` | Pick the next mode, then approve it |
-| `y` | Confirm a move-class action |
 | `q` / Esc | Quit |
 
 ## Setup
@@ -72,7 +72,7 @@ Everything is set in the **MASTER VALUES** block at the top of `go2_gesture.py`:
 
 ## Author
 
-Emma L. D. Lieker, 2026-12-01, version 2.6.2
+Emma L. D. Lieker, 2026-12-01, version 2.7.0
 
 ## License and citation
 
