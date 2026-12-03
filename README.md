@@ -32,11 +32,12 @@ All other detectable gestures (one-hand shapes and `both_<shape>`) are listed as
 
 ### What the actions look like
 
-Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a real Go2 Air.
+Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a real Go2 Air. Actions marked "not mapped" can be added to this script's mapping (same remote button combos).
 
 <table>
-<tr><td align="center"><img src="docs/actions/damping.gif" height="120" alt="Damping (soft e-stop)"><br><code>X</code> Damping (soft e-stop)</td><td align="center"><img src="docs/actions/stand_up.gif" height="120" alt="Stand up / reset"><br><code>both_point_up</code> Stand up / reset</td><td align="center"><img src="docs/actions/sit_down.gif" height="120" alt="Sit Down"><br><code>both_point_down</code> Sit Down</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td></tr>
-<tr><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/dance.gif" height="120" alt="Dance"><br><code>both_victory</code> Dance</td></tr>
+<tr><td align="center"><img src="docs/actions/damping.gif" height="120" alt="Damping (soft e-stop)"><br><code>X</code> Damping (soft e-stop)</td><td align="center"><img src="docs/actions/stand_up.gif" height="120" alt="Stand up / reset"><br><code>both_point_up</code> Stand up / reset</td><td align="center"><img src="docs/actions/sit_down.gif" height="120" alt="Sit Down"><br><code>both_point_down</code> Sit Down</td><td align="center"><img src="docs/actions/stretch.gif" height="120" alt="Stretch"><br>Stretch<br><sub>not mapped in this script</sub></td></tr>
+<tr><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td><td align="center"><img src="docs/actions/lock_posture.gif" height="120" alt="Locking posture"><br>Locking posture<br><sub>not mapped in this script</sub></td></tr>
+<tr><td align="center"><img src="docs/actions/pounce.gif" height="120" alt="Pounce"><br>Pounce<br><sub>not mapped in this script</sub></td><td align="center"><img src="docs/actions/jump_forward.gif" height="120" alt="Jump Forward"><br>Jump Forward<br><sub>not mapped in this script</sub></td><td align="center"><img src="docs/actions/dance.gif" height="120" alt="Dance"><br><code>both_victory</code> Dance</td></tr>
 </table>
 
 ## Safety modes
