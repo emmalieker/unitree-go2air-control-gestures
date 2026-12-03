@@ -57,11 +57,11 @@ CONN_METHOD    = "LocalSTA"     # "LocalSTA" (home Wi-Fi) or "LocalAP"
 ROBOT_IP       = None           # None = auto-discover; or "192.168.x.y"
 SERIAL_NUMBER  = None           # optional, if several robots are on the network
 DISCOVERY_S    = 3
-CAMERA_SOURCE  = "dog"          # "dog" = the dog's front camera; 0 = laptop camera; 1, 2... = other cameras
+CAMERA_SOURCE  = 0          # "dog" = the dog's front camera; 0 = laptop camera; 1, 2... = other cameras
 ROBOT_CONNECT  = True           # False = test gestures with a local camera, no robot (nothing is sent)
 
 DRY_RUN        = False          # True = detect + display only; gestures send nothing (keys still send)
-DEFAULT_MODE   = "stationary"   # "freeze" | "stationary" | "move"
+DEFAULT_MODE   = "move"   # "freeze" | "stationary" | "move"
 CONFIRM_WINDOW_S = 5.0          # time to press y after m (mode changes)
 
 MIN_DETECTION_CONF = 0.6        # MediaPipe defaults are 0.5

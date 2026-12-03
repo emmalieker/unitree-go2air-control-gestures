@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "unitree-go2-control-gestures: hand-gesture control for the Unitree Go2 robot dog over Wi-Fi"
+title: "unitree-go2air-control-gestures: hand-gesture control for the Unitree Go2 Air robot dog over Wi-Fi"
 type: software
 authors:
   - family-names: "Lieker"
@@ -17,4 +17,4 @@ keywords:
   - webrtc
   - mediapipe
   - hand gestures
-repository-code: "https://github.com/emmalieker/unitree-go2-control-gestures"
+repository-code: "https://github.com/emmalieker/unitree-go2air-control-gestures"

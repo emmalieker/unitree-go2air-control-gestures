@@ -1,6 +1,6 @@
-# Unitree Go2 Control (Gestures) – hand-gesture control for the Go2 robot dog
+# Unitree Go2 Air Control (Gestures) – hand-gesture control for the Go2 Air robot dog
 
-Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by its own front camera (or a laptop camera). There is a safety mode that limits which actions can be sent. This is the gesture version of [unitree-go2-control-keyboard](https://github.com/emmalieker/unitree-go2-control-keyboard): it uses the same action table and safety modes.
+Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by its own front camera (or a laptop camera). There is a safety mode that limits which actions can be sent. This is the gesture version of [unitree-go2air-control-keyboard](https://github.com/emmalieker/unitree-go2air-control-keyboard): it uses the same action table and safety modes.
 
 ![Demo: pointing both index fingers down makes the Go2 sit, pointing them up makes it stand again](Demo_Go2_gesture_loop.gif)
 
@@ -29,6 +29,15 @@ The turns send the Sport API `Move` command (yaw rate `TURN_YAW_RATE`, default 0
 A gesture fires once per hold. To repeat it, lower your hands or change gesture, then show it again after the cooldown (`COOLDOWN_S`, default 2 s, after the action ends). Set `SKIP_IF_SAME = True` to block repeats.
 
 All other detectable gestures (one-hand shapes and `both_<shape>`) are listed as commented-out rows in `GESTURES`. Uncomment a row and give it an action label from `ACTIONS` to use it. Mapped or not, every detected gesture is shown in the video window and counted. Left and right always mean the **dog's** left and right, as its camera sees you (your right and left).
+
+### What the actions look like
+
+Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a real Go2 Air.
+
+<table>
+<tr><td align="center"><img src="docs/actions/damping.gif" height="120" alt="Damping (soft e-stop)"><br><code>X</code> Damping (soft e-stop)</td><td align="center"><img src="docs/actions/stand_up.gif" height="120" alt="Stand up / reset"><br><code>both_point_up</code> Stand up / reset</td><td align="center"><img src="docs/actions/sit_down.gif" height="120" alt="Sit Down"><br><code>both_point_down</code> Sit Down</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td></tr>
+<tr><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/dance.gif" height="120" alt="Dance"><br><code>both_victory</code> Dance</td></tr>
+</table>
 
 ## Safety modes
 
