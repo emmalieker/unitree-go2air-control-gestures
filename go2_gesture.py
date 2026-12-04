@@ -47,7 +47,7 @@ Unitree app closed (only one WebRTC client at a time). DRY_RUN = True sends no g
 Requires: pip install unitree_webrtc_connect mediapipe opencv-python
 Run:      python3 go2_gesture.py
 
-Author: Emma L. D. Lieker, 2026-12-01, Version 2.7.0
+Author: Emma L. D. Lieker, 2026-12-03, Version 2.8.0
 """
 
 # =============================================================================
@@ -78,7 +78,25 @@ PRAYER_TOUCH   = 0.5            # "prayer": knuckles and middle fingertips this 
 ESTOP_HOLD_S   = 0.3            # hold time for gestures mapped to ESTOP_ACTION (shorter)
 ESTOP_GESTURE_IN_DRY_RUN = True # gesture-triggered emergency stop is sent even in DRY_RUN
 HOLD_S         = 0.8            # gesture must be held this long
-COOLDOWN_S     = 2.0            # extra pause after an action's duration_s before the next gesture
+COOLDOWN_S     = 0.5            # safety margin after an action has finished (measured, see MEASURED_FINISH_S)
+# MEASURED_FINISH_S: seconds from the START of the press until the dog has finished
+# (last body motion), max of 2 recordings per action on the Go2 Air, 2026-12-03
+# (unitree-go2air-digital-twin/data/actions, 20 Hz sportmodestate). They replace
+# duration_s in ACTIONS: duration_s = finish - (PRESS_S + NEUTRAL_TAIL_S), i.e. counted
+# from the end of sending. Actions not listed keep the duration_s in ACTIONS (fallback).
+MEASURED_FINISH_S = {
+    "Sit Down":                     1.2,
+    "Reset / Stand up from a fall": 1.2,
+    "Soft emergency stop": 1.5,
+    "Locking Posture / prone":      0.3,   # barely moves on the Air
+    "Stretch":                      3.8,
+    "Shake Hands":                  4.5,
+    "Love":                         5.9,
+    "Greet":                        6.7,
+    "Pounce":                       3.9,
+    "Jump Forward":                 4.9,
+    "Dance":                       15.0,   # PROVISIONAL: still moving when the 12 s recording ended
+}
 SKIP_IF_SAME   = False          # True = block repeating the last action; False = same gesture may fire again after the hands change + cooldown
 
 INFER_WIDTH    = 640            # frames are downscaled to this width for MediaPipe
@@ -253,6 +271,13 @@ _GREEN, _RED, _YEL, _WHITE = (0, 200, 0), (0, 0, 255), (0, 200, 255), (255, 255,
 def keys_mask(names):
     return sum(1 << KEYS_BITMAP.index(n) for n in names)
 
+
+# Measured finish times -> duration_s (counted from the end of sending).
+_UNKNOWN = set(MEASURED_FINISH_S) - {r[0] for r in ACTIONS}
+if _UNKNOWN:
+    sys.exit(f"MEASURED_FINISH_S: labels not in ACTIONS: {sorted(_UNKNOWN)}")
+ACTIONS = [r[:-1] + (round(max(0.0, MEASURED_FINISH_S[r[0]] - PRESS_S - NEUTRAL_TAIL_S), 2),)
+           if r[0] in MEASURED_FINISH_S else r for r in ACTIONS]
 
 # Validate the tables once at start-up and build lookups (labels are case-insensitive).
 _BY_LABEL = {}

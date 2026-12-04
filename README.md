@@ -26,7 +26,7 @@ Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by i
 
 The turns send the Sport API `Move` command (yaw rate `TURN_YAW_RATE`, default 0.8 rad/s) and stop with `StopMove` when the dog's IMU yaw has turned `TURN_DEG` (or after a timeout). The dog must be standing. The e-stop interrupts a turn.
 
-A gesture fires once per hold. To repeat it, lower your hands or change gesture, then show it again after the cooldown (`COOLDOWN_S`, default 2 s, after the action ends). Set `SKIP_IF_SAME = True` to block repeats.
+A gesture fires once per hold. To repeat it, lower your hands or change gesture, then show it again once the action has finished plus `COOLDOWN_S` (default 0.5 s). Action durations come from `MEASURED_FINISH_S`: the time from the button press until the dog stopped moving, measured on a Go2 Air (2 recordings per action, 20 Hz body state). Dance is provisional (15 s; the 12 s recording ended mid-dance). Set `SKIP_IF_SAME = True` to block repeats.
 
 All other detectable gestures (one-hand shapes and `both_<shape>`) are listed as commented-out rows in `GESTURES`. Uncomment a row and give it an action label from `ACTIONS` to use it. Mapped or not, every detected gesture is shown in the video window and counted. Left and right always mean the **dog's** left and right, as its camera sees you (your right and left).
 
@@ -82,7 +82,7 @@ Everything is set in the **MASTER VALUES** block at the top of `go2_gesture.py`:
 
 ## Author
 
-Emma L. D. Lieker, 2026-12-01, version 2.7.0
+Emma L. D. Lieker, 2026-12-03, version 2.8.0
 
 ## License and citation
 
