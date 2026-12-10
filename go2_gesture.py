@@ -26,10 +26,14 @@ both_victory -> Dance, both_point_left / both_point_right -> Turn left / right i
 high_five = open hand, fingers up; palm_up = open hand, fingers down or forward.
 Mapped or not, every detected gesture is shown in the window and counted.
 
-Modes (as in the action menu)
-  freeze     : NO body motion. Only light, obstacle avoidance and buzzer.
+Modes (as in the action menu, go2_keyboard.py)
   stationary : moves IN PLACE (no walking/jumping), plus everything in freeze.
-  move       : ALL actions. Move-class gestures are sent directly (both hands are busy).
+  move       : walking, jumping, dancing, turns. Move-class gestures are sent
+               directly (both hands are busy).
+  risky      : flips, handstand, two-leg moves. Only as DEFAULT_MODE, only with
+               ALLOW_RISKY = True, approved in the terminal by typing
+               RISKY_CONFIRM_WORD; key m never switches into it. Padded area only.
+  freeze     : NO body motion. Only light, obstacle avoidance and buzzer.
   The start mode is approved in the terminal by typing 'yes'.
   Actions not allowed in the current mode are shown as "blocked" and not sent.
 
@@ -44,10 +48,22 @@ hold bar, detected gesture -> action in large text, tally per gesture, status, F
 Safety: clear area, nobody near the dog, physical remote in hand (L2+B = soft stop).
 Unitree app closed (only one WebRTC client at a time). DRY_RUN = True sends no gestures.
 
+ACTIONS lists every action we know of (same table as go2_keyboard.py). Rows that
+are commented out have NOT been tested on our Go2 Air (firmware V1.1.11).
+Not yet tested on our Go2 Air (update after testing on a padded, clear area):
+  move   : walking/running/stair/endurance modes; the in-place turns (mapped by
+           default, active, but not yet tried on the dog); all Sport API gaits
+  stationary (API): Balance stand, Stand up, Rise from sit, Content, Scrape,
+           Wiggle hips, Dance 2
+  risky  : Front, left, right and back flip, Handstand, Walk upright, Stand out, Free jump
+  freeze : Avoidance on/off, Buzzer
+Sport API numbers depend on the dog's motion mode ("normal" / "mcf"), read once
+at start with the read-only motion_switcher CheckMode request (api 1001).
+
 Requires: pip install unitree_webrtc_connect mediapipe opencv-python
 Run:      python3 go2_gesture.py
 
-Author: Emma L. D. Lieker, 2026-12-03, Version 2.8.0
+Author: Emma L. D. Lieker, 2026-12-09 (2.9.2: 2026-12-10), Version 2.9.2
 """
 
 # =============================================================================
@@ -61,7 +77,11 @@ CAMERA_SOURCE  = 0          # "dog" = the dog's front camera; 0 = laptop camera;
 ROBOT_CONNECT  = True           # False = test gestures with a local camera, no robot (nothing is sent)
 
 DRY_RUN        = False          # True = detect + display only; gestures send nothing (keys still send)
-DEFAULT_MODE   = "move"   # "freeze" | "stationary" | "move"
+DEFAULT_MODE   = "move"   # "stationary" | "move" | "risky" | "freeze"
+ALLOW_RISKY    = False          # False = risky mode cannot be chosen at all
+RISKY_CONFIRM_WORD = "FLIP"     # typed at start to approve risky mode
+CHECK_MOTION_MODE  = True       # read the motion mode once at start (read-only, api 1001)
+MOTION_MODE_FALLBACK = "normal" # used if the read fails: "normal" | "mcf"
 CONFIRM_WINDOW_S = 5.0          # time to press y after m (mode changes)
 
 MIN_DETECTION_CONF = 0.6        # MediaPipe defaults are 0.5
@@ -171,8 +191,10 @@ LOG_DIR        = "logs"         # relative = next to this script
 # Reference table: map these labels to gestures in GESTURES above.
 #   (label, buttons, mode class, how, duration_s)
 #   buttons    : names from KEYS_BITMAP ([] for API actions)
-#   class      : "always" | "freeze" | "stationary" | "move"  (allowed from that mode up)
+#   class      : "always" | "stationary" | "move" | "risky" | "freeze"
 #   how        : "press" | "long" | "taps:N" | "light:LEVEL" | "turn:+1" (left) / "turn:-1" (right)
+#                | "api:<SPORT_ID name>"
+#   Commented-out rows: NOT yet tested on our Go2 Air. Un-comment after testing.
 #   duration_s : how long the dog needs to FINISH the action after the press ends
 # =============================================================================
 ACTIONS = [
@@ -191,23 +213,66 @@ ACTIONS = [
     ("Pounce",                         ["R1", "X"],        "move",       "press",  3.0),
     ("Jump Forward",                   ["R1", "A"],        "move",       "press",  3.0),
     ("Dance",                          ["L1", "B"],        "move",       "press", 10.0),
-    ("Unlock / Walking Mode",          ["Start"],          "move",       "press",  1.0),
-    ("Keep Walking Mode (double tap)", ["Start"],          "move",       "taps:2", 1.0),
-    ("Running Mode",                   ["L2", "Start"],    "move",       "press",  1.0),
-    ("Stair Climbing Mode 1",          ["Right", "Start"], "move",       "press",  1.0),
-    ("Stair Climbing Mode 2",          ["Left", "Start"],  "move",       "press",  1.0),
-    ("Endurance Mode",                 ["L1", "Select"],   "move",       "press",  1.0),
-    ("Turn left in place",             [],                 "move",       "turn:+1", TURN_DEG / 57.29578 / TURN_YAW_RATE),
-    ("Turn right in place",            [],                 "move",       "turn:-1", TURN_DEG / 57.29578 / TURN_YAW_RATE),
+    ("Turn left in place",             [],                 "move",       "turn:+1", TURN_DEG / 57.29578 / TURN_YAW_RATE),  # mapped; UNTESTED on the dog
+    ("Turn right in place",            [],                 "move",       "turn:-1", TURN_DEG / 57.29578 / TURN_YAW_RATE),  # mapped; UNTESTED on the dog
+    # ("Unlock / Walking Mode",          ["Start"],          "move",       "press",  1.0),
+    # ("Keep Walking Mode (double tap)", ["Start"],          "move",       "taps:2", 1.0),
+    # ("Running Mode",                   ["L2", "Start"],    "move",       "press",  1.0),
+    # ("Stair Climbing Mode 1",          ["Right", "Start"], "move",       "press",  1.0),
+    # ("Stair Climbing Mode 2",          ["Left", "Start"],  "move",       "press",  1.0),
+    # ("Endurance Mode",                 ["L1", "Select"],   "move",       "press",  1.0),
+    # ("Economic gait (API)",            [],                 "move",       "api:EconomicGait", 1.0),
+    # ("Free walk (API)",                [],                 "move",       "api:FreeWalk",     1.0),
+    # ("Cross step (API)",               [],                 "move",       "api:CrossStep",    5.0),
+    # ("Moon walk (API, normal)",        [],                 "move",       "api:MoonWalk",     5.0),
+    # ("Bound gait (API)",               [],                 "move",       "api:Bound",        5.0),
+    # ("Wallow / roll over (API)",       [],                 "move",       "api:Wallow",       5.0),
+    # --- stationary, Sport API (NOT yet tested) ------------------------------------
+    # ("Balance stand (API)",            [],                 "stationary", "api:BalanceStand", 1.5),
+    # ("Stand up (API)",                 [],                 "stationary", "api:StandUp",      1.5),
+    # ("Rise from sit (API)",            [],                 "stationary", "api:RiseSit",      1.5),
+    # ("Content (API)",                  [],                 "stationary", "api:Content",      5.0),
+    # ("Scrape (API)",                   [],                 "stationary", "api:Scrape",       5.0),
+    # ("Wiggle hips (API)",              [],                 "stationary", "api:WiggleHips",   5.0),
+    # ("Dance 2 (API)",                  [],                 "stationary", "api:Dance2",      15.0),
+    # --- risky: ALLOW_RISKY + risky mode; padded clear area only (NOT yet tested) -
+    # ("Front flip",                     [],                 "risky",      "api:FrontFlip",    5.0),
+    # ("Left flip",                      [],                 "risky",      "api:LeftFlip",     5.0),
+    # ("Right flip (normal only)",       [],                 "risky",      "api:RightFlip",    5.0),
+    # ("Back flip",                      [],                 "risky",      "api:BackFlip",     5.0),
+    # ("Handstand (Air: reported N/A)",  [],                 "risky",      "api:HandStand",    5.0),
+    # ("Walk upright / back stand",      [],                 "risky",      "api:WalkUpright",  5.0),
+    # ("Stand out (normal only)",        [],                 "risky",      "api:StandOut",     5.0),
+    # ("Free jump (mcf)",                [],                 "risky",      "api:FreeJump",     5.0),
     # --- freeze: no body motion --------------------------------------------------
     ("Head light ON (API)",            [],                 "freeze",     f"light:{LIGHT_ON_LEVEL}", 0.3),
     ("Head light OFF (API)",           [],                 "freeze",     "light:0", 0.3),
     ("Searchlight switch",             ["L2", "Select"],   "freeze",     "press",  0.5),
-    ("Avoidance ON",                   ["X"],              "freeze",     "press",  0.5),
-    ("Avoidance OFF (long press)",     ["Y"],              "freeze",     "long",   0.5),
-    ("Buzzer switch (3 taps)",         ["F1"],             "freeze",     "taps:3", 1.0),
+    # ("Avoidance ON",                   ["X"],              "freeze",     "press",  0.5),
+    # ("Avoidance OFF (long press)",     ["Y"],              "freeze",     "long",   0.5),
+    # ("Buzzer switch (3 taps)",         ["F1"],             "freeze",     "taps:3", 1.0),
 ]
+# Sport API name -> number in each motion mode (None = not in that mode's list).
+# normal = unitree_webrtc_connect SPORT_CMD; mcf = unitree_sdk2 / SPORT_CMD_MCF.
+SPORT_ID = {
+    "BalanceStand": {"normal": 1002, "mcf": 1002}, "StandUp":      {"normal": 1004, "mcf": 1004},
+    "RiseSit":      {"normal": 1010, "mcf": 1010}, "Content":      {"normal": 1020, "mcf": 1020},
+    "Wallow":       {"normal": 1021, "mcf": None}, "Dance2":       {"normal": 1023, "mcf": 1023},
+    "Scrape":       {"normal": 1029, "mcf": 1029}, "FrontFlip":    {"normal": 1030, "mcf": 1030},
+    "WiggleHips":   {"normal": 1033, "mcf": None}, "EconomicGait": {"normal": 1035, "mcf": 1063},
+    "StandOut":     {"normal": 1039, "mcf": None}, "LeftFlip":     {"normal": 1042, "mcf": 2041},
+    "RightFlip":    {"normal": 1043, "mcf": None}, "BackFlip":     {"normal": 1044, "mcf": 2043},
+    "FreeWalk":     {"normal": 1045, "mcf": 2045}, "HandStand":    {"normal": 1301, "mcf": 2044},
+    "CrossStep":    {"normal": 1302, "mcf": 2051}, "Bound":        {"normal": 1304, "mcf": 2046},
+    "MoonWalk":     {"normal": 1305, "mcf": None}, "FreeJump":     {"normal": None, "mcf": 2047},
+    "WalkUpright":  {"normal": None, "mcf": 2050},
+}
+API_PARAMS     = {"HandStand": {"data": True}, "WalkUpright": {"data": True},
+                  "EconomicGait": {"data": True}, "FreeWalk": {"data": True},
+                  "CrossStep": {"data": True}, "Bound": {"data": True}, "FreeJump": {"data": True}}
 MODE_TEXT = {
+    "risky":      "EVERYTHING, including flips, handstand and two-leg moves. Only on a large "
+                  "PADDED clear area. Risky gestures are sent WITHOUT a key press.",
     "freeze":     "NO body motion. Only the light, obstacle avoidance and buzzer can be "
                   "sent. The dog will not move its legs or body.",
     "stationary": "Moves IN PLACE only: stand up, sit, stretch, shake hands, greet, love, "
@@ -250,8 +315,10 @@ _TOPIC_WC  = "rt/wirelesscontroller"
 _TOPIC_VUI = "rt/api/vui/request"
 _TOPIC_SPORT = "rt/api/sport/request"   # Sport API: Move 1008, StopMove 1003
 _TOPIC_STATE = "rt/lf/sportmodestate"   # imu_state.rpy[2] = yaw (rad)
-_MODES     = ["freeze", "stationary", "move"]          # increasing permission
+_MODES     = ["freeze", "stationary", "move", "risky"]  # increasing permission
+_MODE_CYCLE = ["stationary", "move", "freeze"]          # key m (never into risky)
 _CLASSES   = ["always"] + _MODES
+_motion    = {"mode": MOTION_MODE_FALLBACK, "source": "fallback"}
 _NEUTRAL   = {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "keys": 0}
 _DT        = 1.0 / SEND_HZ
 _MIN_GAP_S = 1.0 / PROCESS_HZ
@@ -285,6 +352,8 @@ for _row in ACTIONS:
     _lab, _btn, _cls, _how, _dur = _row
     if _cls not in _CLASSES:
         sys.exit(f"Action {_lab!r}: unknown class {_cls!r}")
+    if _how.startswith("api:") and _how[4:] not in SPORT_ID:
+        sys.exit(f"Action {_lab!r}: {_how!r} is not a name in SPORT_ID")
     if set(_btn) - set(KEYS_BITMAP):
         sys.exit(f"Action {_lab!r}: unknown button(s) {_btn}. Use names from KEYS_BITMAP.")
     _BY_LABEL[_lab.lower()] = _row
@@ -303,6 +372,8 @@ if not 0 < TURN_YAW_RATE <= 1.5:
     sys.exit("TURN_YAW_RATE must be between 0 and 1.5 rad/s")
 if DEFAULT_MODE not in _MODES:
     sys.exit(f"DEFAULT_MODE must be one of {_MODES}")
+if DEFAULT_MODE == "risky" and not ALLOW_RISKY:
+    sys.exit("DEFAULT_MODE is 'risky' but ALLOW_RISKY is False.")
 _DOG_CAM = CAMERA_SOURCE == "dog"
 if not _DOG_CAM and not isinstance(CAMERA_SOURCE, int):
     sys.exit('CAMERA_SOURCE must be "dog" or a camera number (0, 1, ...)')
@@ -315,7 +386,13 @@ _SIT = _BY_LABEL[SIT_ACTION.lower()]
 
 
 def allowed(cls, mode):
-    return cls == "always" or _MODES.index(cls) <= _MODES.index(mode)
+    if cls == "always":
+        return True
+    if mode == "freeze":
+        return cls == "freeze"
+    if cls == "risky" and not ALLOW_RISKY:
+        return False
+    return _MODES.index(cls) <= _MODES.index(mode)
 
 
 # ---- Gesture logic ----------------------------------------------------------
@@ -475,6 +552,13 @@ class Sender:
             return await asyncio.wait_for(self.ps.publish_request_new(_TOPIC_VUI, req), timeout=5)
         if how.startswith("turn:"):
             return await self.turn(label, int(how.split(":")[1]))
+        if how.startswith("api:"):
+            api_id = SPORT_ID[how[4:]].get(_motion["mode"])
+            if api_id is None:
+                self.log.writerow([datetime.now().isoformat(timespec="milliseconds"), "-", "-",
+                                   f"{label}: no Sport API number in motion mode {_motion['mode']}, not sent"])
+                return
+            return self.sport(api_id, API_PARAMS.get(how[4:], {}), label)
         mask = keys_mask(buttons)
         await self.hold(0, NEUTRAL_LEAD_S, "neutral")
         if how == "press":
@@ -503,7 +587,9 @@ def resolve_ip():
 def main():
     mode = DEFAULT_MODE
     print(f"\n=== MODE: {mode.upper()} ===\n{MODE_TEXT[mode]}")
-    if input(f"Type 'yes' to approve mode '{mode}': ").strip().lower() != "yes":
+    word = RISKY_CONFIRM_WORD if mode == "risky" else "yes"
+    ans = input(f"Type '{word}' to approve mode '{mode}': ").strip()
+    if (ans.lower() if word == "yes" else ans) != word:
         sys.exit("Mode not approved. Nothing was sent.")
     if not os.path.exists(_MODEL):
         print("Downloading MediaPipe hand model (once)...")
@@ -536,6 +622,16 @@ def main():
 
         async def setup():
             await conn.connect()
+            if CHECK_MOTION_MODE:                     # read-only: never changes the mode
+                try:
+                    resp = await asyncio.wait_for(conn.datachannel.pub_sub.publish_request_new(
+                        "rt/api/motion_switcher/request", {"api_id": 1001}), timeout=5)
+                    name = json.loads(resp["data"]["data"]).get("name")
+                    if name:
+                        _motion.update(mode=name, source="read from dog")
+                except Exception as e:
+                    print(f"Motion mode could not be read ({type(e).__name__}); using '{MOTION_MODE_FALLBACK}'.")
+                print(f"Motion mode: {_motion['mode']} ({_motion['source']})")
             if TURN_USE_IMU:
                 conn.datachannel.pub_sub.subscribe(_TOPIC_STATE, on_state)
             if _DOG_CAM:
@@ -707,7 +803,8 @@ def main():
                 msg_until = now + 3.0
                 print(msg)
             elif key == ord("m"):
-                nxt = _MODES[(_MODES.index(mode) + 1) % len(_MODES)]
+                nxt = _MODE_CYCLE[(_MODE_CYCLE.index(mode) + 1) % len(_MODE_CYCLE)] \
+                    if mode in _MODE_CYCLE else _MODE_CYCLE[-1]
                 pending = ("mode", nxt, now + CONFIRM_WINDOW_S)
                 print(f"\nMode {nxt.upper()}: {MODE_TEXT[nxt]}\nPress y in the video window to approve.")
             elif key == ord("y") and pending and now <= pending[2]:

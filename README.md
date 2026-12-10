@@ -8,7 +8,7 @@ Control a **Unitree Go2 robot dog** (quadruped) with **hand gestures** seen by i
 
 [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) tracks up to two hands in the video. A gesture that is held for `HOLD_S` (default 0.8 s) is sent as a *virtual remote-control button press* on the `rt/wirelesscontroller` WebRTC topic. This is the same message the Unitree app sends when a remote is used, so it needs no jailbreak and no SDK/EDU access. Connection and video are handled by [unitree_webrtc_connect](https://github.com/legion1581/unitree_webrtc_connect). The controller message format comes from [legion1581/unitree_ui – remote-control.md](https://github.com/legion1581/unitree_ui/blob/main/docs/remote-control.md).
 
-> **Tested on:** Go2 Air, firmware < 1.1.12, macOS, over the local Wi-Fi network (STA mode). Sit Down, Stand up and heart → Love were tested live on the dog. X, both_fist and both_palm_up have had the least testing on real hands. Other models and firmware versions are untested. Firmware ≥ 1.1.15 needs a per-device AES key (see the library README).
+> **Tested on:** Go2 Air, firmware V1.1.11, macOS, over the local Wi-Fi network (STA mode). Sit Down, Stand up and heart → Love were tested live on the dog. X, both_fist and both_palm_up have had the least testing on real hands. Other models and firmware versions are untested. Firmware ≥ 1.1.15 needs a per-device AES key (see the library README).
 
 ## Default gestures
 
@@ -42,13 +42,16 @@ Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a re
 
 ## Safety modes
 
-![Safety modes: move includes stationary includes freeze; 0 and 1 work in every mode](docs/safety_modes.png)
+![Safety modes: risky includes move includes stationary includes freeze; 0 and 1 work in every mode](docs/safety_modes.png)
 
 | Mode | What can be sent |
 |---|---|
-| `move` | Everything, including jumping, dancing and walking/running/stair modes (gestures are sent directly, no key press, because both hands are busy) |
 | `stationary` (default) | Moves in place: sit, stretch, shake hands, greet, love, lie down, plus everything in `freeze` |
+| `move` | Jumping, dancing, turns and walking modes, plus everything in `stationary` (gestures are sent directly, no key press, because both hands are busy) |
+| `risky` | Everything, including flips, handstand and two-leg moves. **Locked** unless `ALLOW_RISKY = True`; can only be the start mode (`DEFAULT_MODE`), approved by typing `FLIP`; `m` never switches into it. Only on a large padded clear area. |
 | `freeze` | No body motion: head light, searchlight, obstacle avoidance on/off, buzzer |
+
+The `ACTIONS` table lists every action we know of (the same table as the keyboard menu). **Rows that are commented out have not yet been tested on our Go2 Air**; the script header lists them. The in-place turns are mapped by default but have not yet been tried on the dog. Sport API actions use the number for the dog's motion mode (`normal` or `mcf`), read once at start with the read-only `motion_switcher` CheckMode request.
 
 - **The soft emergency stop (gesture `X` or key `0`) works in every mode**, ignores the cooldown and is sent even in `DRY_RUN`. The dog lowers itself and goes limp.
 - **Key `1` = Reset / Stand up from a fall also works in every mode.** Note that this one does move the body.
@@ -72,17 +75,19 @@ pip install -r requirements.txt
 python3 go2_gesture.py
 ```
 
+**Try it on the digital twin first:** with [unitree-go2air-digital-twin](https://github.com/emmalieker/unitree-go2air-digital-twin) next to this repo, start the twin (`mjpython go2_twin.py`) and run `./run_with_twin.sh` (set `CAMERA_SOURCE = 0` to use the laptop camera, since the twin's camera does not show your hands).
+
 Put the robot and the laptop on the same Wi-Fi network and **close the Unitree app**, because the robot accepts only one WebRTC client at a time. The script finds the robot automatically. If that fails, set `ROBOT_IP` or `SERIAL_NUMBER` in the master values. The hand model (`hand_landmarker.task`) is downloaded next to the script on the first run.
 
 To try the gestures without the robot, set `ROBOT_CONNECT = False` and `CAMERA_SOURCE = 0` (laptop camera). Set `DRY_RUN = True` to detect and display gestures without sending them.
 
 ## Configuration
 
-Everything is set in the **MASTER VALUES** block at the top of `go2_gesture.py`: connection, camera source, dry run, default mode, detection thresholds, hold and cooldown times, and the `GESTURES` mapping. The `ACTIONS` reference table `(label, buttons, mode class, how, duration_s)` sits directly below it. Every action sent is logged with timestamps to `logs/` (git-ignored).
+Everything is set in the **MASTER VALUES** block at the top of `go2_gesture.py`: connection, camera source, dry run, default mode, `ALLOW_RISKY`, motion-mode read and fallback, detection thresholds, hold and cooldown times, and the `GESTURES` mapping. The `ACTIONS` reference table `(label, buttons, mode class, how, duration_s)` sits directly below it. Every action sent is logged with timestamps to `logs/` (git-ignored).
 
 ## Author
 
-Emma L. D. Lieker, 2026-12-03, version 2.8.0
+Emma L. D. Lieker, 2026-12-09 (2.9.2: 2026-12-10), version 2.9.2
 
 ## License and citation
 
