@@ -36,7 +36,7 @@ Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a re
 
 <table>
 <tr><td align="center"><img src="docs/actions/damping.gif" height="120" alt="Damping (soft e-stop)"><br><code>X</code> Damping (soft e-stop)</td><td align="center"><img src="docs/actions/stand_up.gif" height="120" alt="Stand up / reset"><br><code>both_point_up</code> Stand up / reset</td><td align="center"><img src="docs/actions/sit_down.gif" height="120" alt="Sit Down"><br><code>both_point_down</code> Sit Down</td><td align="center"><img src="docs/actions/stretch.gif" height="120" alt="Stretch"><br>Stretch<br><sub>not mapped in this script</sub></td></tr>
-<tr><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td><td align="center"><img src="docs/actions/lock_posture.gif" height="120" alt="Locking posture"><br>Locking posture<br><sub>not mapped in this script</sub></td></tr>
+<tr><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td></tr>
 <tr><td align="center"><img src="docs/actions/pounce.gif" height="120" alt="Pounce"><br>Pounce<br><sub>not mapped in this script</sub></td><td align="center"><img src="docs/actions/jump_forward.gif" height="120" alt="Jump Forward"><br>Jump Forward<br><sub>not mapped in this script</sub></td><td align="center"><img src="docs/actions/dance.gif" height="120" alt="Dance"><br><code>both_victory</code> Dance</td></tr>
 </table>
 
@@ -46,7 +46,7 @@ Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a re
 
 | Mode | What can be sent |
 |---|---|
-| `stationary` (default) | Moves in place: sit, stretch, shake hands, greet, love, lie down, plus everything in `freeze` |
+| `stationary` (default) | Moves in place: sit, stretch, shake hands, greet, love, plus everything in `freeze` |
 | `move` | Jumping, dancing, turns and walking modes, plus everything in `stationary` (gestures are sent directly, no key press, because both hands are busy) |
 | `risky` | Everything, including flips, handstand and two-leg moves. **Locked** unless `ALLOW_RISKY = True`; can only be the start mode (`DEFAULT_MODE`), approved by typing `FLIP`; `m` never switches into it. Only on a large padded clear area. |
 | `freeze` | No body motion: head light, searchlight, obstacle avoidance on/off, buzzer |
@@ -75,7 +75,7 @@ pip install -r requirements.txt
 python3 go2_gesture.py
 ```
 
-**Try it on the digital twin first:** with [unitree-go2air-digital-twin](https://github.com/emmalieker/unitree-go2air-digital-twin) next to this repo, start the twin (`mjpython go2_twin.py`) and run `./run_with_twin.sh` (set `CAMERA_SOURCE = 0` to use the laptop camera, since the twin's camera does not show your hands).
+**Try it on the digital twin first:** with [unitree-go2air-digital-twin](https://github.com/emmalieker/unitree-go2air-digital-twin) next to this repo, run `python run_with_twin.py` with your venv's Python (macOS and Windows; it starts the twin if none is running) (set `CAMERA_SOURCE = 0` to use the laptop camera, since the twin's camera does not show your hands).
 
 Put the robot and the laptop on the same Wi-Fi network and **close the Unitree app**, because the robot accepts only one WebRTC client at a time. The script finds the robot automatically. If that fails, set `ROBOT_IP` or `SERIAL_NUMBER` in the master values. The hand model (`hand_landmarker.task`) is downloaded next to the script on the first run.
 
@@ -87,7 +87,11 @@ Everything is set in the **MASTER VALUES** block at the top of `go2_gesture.py`:
 
 ## Author
 
-Emma L. D. Lieker, 2026-12-09 (2.9.2: 2026-12-10), version 2.9.2
+Emma L. D. Lieker, 2026-12-09 (2.9.4: 2026-12-11), version 2.9.4
+
+## Acknowledgements
+
+Thanks to ARAYA Inc., Tokyo, Japan, for letting me use their Unitree Go2 Air to develop and test these scripts.
 
 ## License and citation
 
