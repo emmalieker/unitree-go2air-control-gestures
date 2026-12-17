@@ -63,7 +63,7 @@ at start with the read-only motion_switcher CheckMode request (api 1001).
 Requires: pip install unitree_webrtc_connect mediapipe opencv-python
 Run:      python3 go2_gesture.py
 
-Author: Emma L. D. Lieker, 2026-12-09 (2.9.2: 2026-12-10), Version 2.9.2
+Author: Emma L. D. Lieker, 2026-12-09 (2.9.4: 2026-12-11), Version 2.9.4
 """
 
 # =============================================================================
@@ -77,7 +77,7 @@ CAMERA_SOURCE  = 0          # "dog" = the dog's front camera; 0 = laptop camera;
 ROBOT_CONNECT  = True           # False = test gestures with a local camera, no robot (nothing is sent)
 
 DRY_RUN        = False          # True = detect + display only; gestures send nothing (keys still send)
-DEFAULT_MODE   = "move"   # "stationary" | "move" | "risky" | "freeze"
+DEFAULT_MODE   = "stationary" # "stationary" | "move" | "risky" | "freeze"
 ALLOW_RISKY    = False          # False = risky mode cannot be chosen at all
 RISKY_CONFIRM_WORD = "FLIP"     # typed at start to approve risky mode
 CHECK_MOTION_MODE  = True       # read the motion mode once at start (read-only, api 1001)
@@ -108,7 +108,7 @@ MEASURED_FINISH_S = {
     "Sit Down":                     1.2,
     "Reset / Stand up from a fall": 1.2,
     "Soft emergency stop": 1.5,
-    "Locking Posture / prone":      0.3,   # barely moves on the Air
+    # "Locking Posture / prone":      0.3,   # barely moves on the Air  # REMOVED 2026-12-11: no visible effect on our Go2 Air
     "Stretch":                      3.8,
     "Shake Hands":                  4.5,
     "Love":                         5.9,
@@ -207,7 +207,7 @@ ACTIONS = [
     ("Shake Hands",                    ["R2", "B"],        "stationary", "press",  4.0),
     ("Greet",                          ["L1", "A"],        "stationary", "press",  7.0),
     ("Love",                           ["R2", "Y"],        "stationary", "press",  5.5),
-    ("Locking Posture / prone",        ["L2", "A"],        "stationary", "press",  1.0),
+    # ("Locking Posture / prone",        ["L2", "A"],        "stationary", "press",  1.0),  # tested: no visible effect on our Air (removed 2026-12-11)
     # ("Standing Mode",                ["Select"],         "stationary", "press",  1.5),  # no visible effect (2026-11-27)
     # --- move: the dog can leave its spot ------------------------------------------
     ("Pounce",                         ["R1", "X"],        "move",       "press",  3.0),
@@ -275,8 +275,8 @@ MODE_TEXT = {
                   "PADDED clear area. Risky gestures are sent WITHOUT a key press.",
     "freeze":     "NO body motion. Only the light, obstacle avoidance and buzzer can be "
                   "sent. The dog will not move its legs or body.",
-    "stationary": "Moves IN PLACE only: stand up, sit, stretch, shake hands, greet, love, "
-                  "lie down. No walking, jumping or dancing. The body and legs WILL move.",
+    "stationary": "Moves IN PLACE only: stand up, sit, stretch, shake hands, greet, love. "
+                  "No walking, jumping or dancing. The body and legs WILL move.",
     "move":       "ALL actions enabled, including Pounce, Jump Forward, Dance and walking/"
                   "running modes. The dog can leave its spot. Use only in a large clear "
                   "area. Move gestures are sent WITHOUT a key press.",
