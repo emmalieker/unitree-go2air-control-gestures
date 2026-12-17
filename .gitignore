@@ -12,3 +12,6 @@ hand_landmarker.task
 # raw demo video (the GIF is committed)
 *.mov
 *.MOV
+
+# dev-only helper scripts, never published
+Misc/
