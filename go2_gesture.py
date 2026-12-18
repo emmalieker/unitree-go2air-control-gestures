@@ -40,7 +40,7 @@ Modes (as in the action menu, go2_keyboard.py)
 Keys (video window must be focused; keys send even in DRY_RUN)
   0 = DAMPING (L2+B, soft e-stop)   1 = Reset / Stand up from a fall (L2+X)
   2 = Sit Down (R1+B; blocked in freeze mode)
-  m = pick next mode, then y to approve   q / Esc = quit
+  m = pick next mode, then y to approve   c = next camera (CAMERA_SOURCES)   q / Esc = quit
 
 Video window: hand skeletons, "Hands: n/2", mode, per-hand shape and index angle,
 hold bar, detected gesture -> action in large text, tally per gesture, status, FPS.
@@ -63,7 +63,14 @@ at start with the read-only motion_switcher CheckMode request (api 1001).
 Requires: pip install unitree_webrtc_connect mediapipe opencv-python
 Run:      python3 go2_gesture.py
 
-Author: Emma L. D. Lieker, 2026-12-09 (2.9.4: 2026-12-11), Version 2.9.4
+Strip (2.10.0): a column on the video shows [gesture photo | action render] for every
+GESTURES row the CURRENT mode allows (built from GESTURES, so new rows appear by
+themselves). Rows share the full height; the strip never exceeds STRIP_MAX_FRAC of
+the width. The row being held lights up green. Key STRIP_KEY (g) shows/hides it.
+
+v2.11.0: c switches the camera live (CAMERA_SOURCES: dog/twin camera, laptop camera, other cameras).
+
+Author: Emma L. D. Lieker, 2026-12-09 (2.9.4: 2026-12-11; 2.9.5, 2.9.6, 2.10.0: 2026-12-17; 2.11.0: 2026-12-18), Version 2.11.0
 """
 
 # =============================================================================
@@ -73,7 +80,9 @@ CONN_METHOD    = "LocalSTA"     # "LocalSTA" (home Wi-Fi) or "LocalAP"
 ROBOT_IP       = None           # None = auto-discover; or "192.168.x.y"
 SERIAL_NUMBER  = None           # optional, if several robots are on the network
 DISCOVERY_S    = 3
-CAMERA_SOURCE  = 0          # "dog" = the dog's front camera; 0 = laptop camera; 1, 2... = other cameras
+CAMERA_SOURCE  = "dog"          # "dog" = the dog's front camera; 0 = laptop camera; 1, 2... = other cameras
+CAMERA_SOURCES = ["dog", 0, 1]  # window key CAMERA_KEY cycles through these while running ("dog" needs ROBOT_CONNECT)
+CAMERA_KEY     = "c"
 ROBOT_CONNECT  = True           # False = test gestures with a local camera, no robot (nothing is sent)
 
 DRY_RUN        = False          # True = detect + display only; gestures send nothing (keys still send)
@@ -123,6 +132,26 @@ INFER_WIDTH    = 640            # frames are downscaled to this width for MediaP
 PROCESS_HZ     = 15             # max MediaPipe runs per second
 WINDOW_SCALE   = 1.0            # video window size factor
 
+# Gesture -> action strip over the video (only the mappings the current mode allows)
+SHOW_STRIP     = True           # strip visible at start
+STRIP_KEY      = "g"            # window key: show/hide the strip
+STRIP_SIDE     = "left"        # "right" | "left"
+STRIP_MAX_FRAC = 0.20           # strip is never wider than this fraction of the video width
+STRIP_ALPHA    = 0.85           # darkening of the video behind the strip (0 = none, 1 = black)
+STRIP_LABELS   = False          # True = action name under each row
+STRIP_HILITE   = True           # green frame + hold bar on the row whose gesture is held
+# Image search folders (relative = next to this script), first hit wins. Files are found by
+# name: gesture key -> "<key>.png"; action label -> lower case, non-letters as "_" ("Sit Down" -> sit_down.png).
+STRIP_GESTURE_DIRS = ["docs/strip/gestures", "../gesture_photos"]
+STRIP_ACTION_DIRS  = ["docs/strip/actions", "../action_photos/low_res"]
+STRIP_IMAGE_ALIASES = {         # only where the file name differs from the rule above
+    "X":                            "X_fingers",
+    "Reset / Stand up from a fall": "stand",
+    "Soft emergency stop":          "damping",
+    "Turn left in place":           "turn_left",
+    "Turn right in place":          "turn_right",
+}
+
 # GESTURES: gesture -> action label from ACTIONS (below). This lists EVERY detectable
 # gesture: uncomment a row and add an action label to use it. Commented = not mapped.
 # Mapped or not, every detected gesture is shown in the window and counted.
@@ -132,9 +161,9 @@ GESTURES = {
     "both_point_down": "Sit Down",
     "both_point_up":   "Reset / Stand up from a fall",
     "heart":           "Love",                          # index tips touch above thumb tips
-    # "both_ok":         "",                            # thumb-index ring on both hands
+    "both_ok":         "Stretch",                            # thumb-index ring on both hands
     "both_palm_up":    "Shake Hands",                   # open hands, palms to the dog, fingers down
-    # "both_high_five": "",                              # open hands, fingers up
+    "both_high_five":   "Pounce",                              # open hands, fingers up
     "both_fist":       "Greet",                         # both hands closed
     "both_point_left": "Turn left in place",            # both point to the DOG's left
     "both_point_right": "Turn right in place",          # both point to the DOG's right
@@ -288,6 +317,7 @@ MODEL_URL      = ("https://storage.googleapis.com/mediapipe-models/hand_landmark
 # =============================================================================
 
 import os
+import re
 import sys
 import csv
 import json
@@ -300,6 +330,18 @@ import urllib.request
 from datetime import datetime
 
 import cv2
+
+_WIN_RECT = os.environ.get("GO2_WIN_RECT")   # demo launcher: "x,y,w,h" (screen points) for this script's window
+if _WIN_RECT:   # every frame is letterboxed to the slot, so the window opens at exactly that size (no refit)
+    _WX, _WY, _WW, _WH = map(int, _WIN_RECT.split(",")); _WH = max(_WH - 28, 100)   # 28 pt title bar
+    _imshow0, _placed = cv2.imshow, set()
+    def _imshow_fit(name, img):
+        ih, iw = img.shape[:2]; s = min(_WW / iw, _WH / ih)
+        img = cv2.resize(img, (max(1, int(iw * s)), max(1, int(ih * s))))
+        py, px = _WH - img.shape[0], _WW - img.shape[1]
+        _imshow0(name, cv2.copyMakeBorder(img, py // 2, py - py // 2, px // 2, px - px // 2, cv2.BORDER_CONSTANT, value=0))
+        if name not in _placed: _placed.add(name); cv2.moveWindow(name, _WX, _WY)
+    cv2.imshow = _imshow_fit
 import numpy as np
 import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
@@ -383,6 +425,10 @@ if SIT_ACTION.lower() not in _BY_LABEL:
     sys.exit(f"SIT_ACTION {SIT_ACTION!r} is not a label in ACTIONS")
 _ESTOP, _RESET = _BY_LABEL[ESTOP_ACTION.lower()], _BY_LABEL[RESET_ACTION.lower()]
 _SIT = _BY_LABEL[SIT_ACTION.lower()]
+
+
+if STRIP_KEY in (ESTOP_KEY, RESET_KEY, SIT_KEY, "m", "y", "q") or STRIP_SIDE not in ("left", "right"):
+    sys.exit("STRIP_KEY clashes with another key, or STRIP_SIDE is not 'left'/'right'")
 
 
 def allowed(cls, mode):
@@ -583,9 +629,78 @@ def resolve_ip():
     sys.exit(f"Robot not found uniquely ({found}). Set ROBOT_IP or SERIAL_NUMBER.")
 
 
+# ---- Gesture -> action strip ---------------------------------------------------
+def _strip_load(name, dirs):
+    """BGRA image for a gesture key or action label, or None (row then shows text)."""
+    stem = STRIP_IMAGE_ALIASES.get(name) or (
+        name if name in _ALL_GESTURES else re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_"))
+    for d in dirs:
+        f = os.path.join(_HERE, d, stem + ".png")
+        im = cv2.imread(f, cv2.IMREAD_UNCHANGED) if os.path.isfile(f) else None
+        if im is not None:
+            if im.ndim == 2:
+                im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGRA)
+            elif im.shape[2] == 3:
+                im = cv2.cvtColor(im, cv2.COLOR_BGR2BGRA)
+            return im
+    print(f"Strip: no {stem}.png for {name!r} in {dirs} -> text instead")
+    return None
+
+
+_STRIP_SRC, _STRIP_TILES = {}, {}
+
+
+def _strip_tile(name, dirs, size):
+    """(BGR tile, alpha 0..1) of size x size, cached per size."""
+    key = (name, size)
+    if key not in _STRIP_TILES:
+        if name not in _STRIP_SRC:
+            _STRIP_SRC[name] = _strip_load(name, dirs)
+        src, rgb, a = _STRIP_SRC[name], np.zeros((size, size, 3), np.uint8), np.zeros((size, size, 1))
+        if src is None:
+            cv2.putText(rgb, name[:10], (2, size // 2), cv2.FONT_HERSHEY_SIMPLEX, max(0.25, size / 200), _WHITE, 1)
+            a[:] = 1.0
+        else:
+            sc = size / max(src.shape[:2])
+            im = cv2.resize(src, (max(1, int(src.shape[1] * sc)), max(1, int(src.shape[0] * sc))),
+                            interpolation=cv2.INTER_AREA)
+            oy, ox = (size - im.shape[0]) // 2, (size - im.shape[1]) // 2
+            rgb[oy:oy + im.shape[0], ox:ox + im.shape[1]] = im[:, :, :3]
+            a[oy:oy + im.shape[0], ox:ox + im.shape[1], 0] = im[:, :, 3] / 255.0
+        _STRIP_TILES[key] = (rgb, a)
+    return _STRIP_TILES[key]
+
+
+def draw_strip(view, mode, cand, held):
+    """Draw the strip in place; returns its width in pixels (0 = nothing drawn)."""
+    rows = [(g, r) for g, r in _MAP.items() if allowed(r[2], mode)]
+    if not rows:
+        return 0
+    h, w = view.shape[:2]
+    rh = h // len(rows)                                   # rows always share the full height
+    cell = max(8, min(rh - (12 if STRIP_LABELS else 0), int(w * STRIP_MAX_FRAC) // 2))
+    sw = 2 * cell
+    x0 = w - sw if STRIP_SIDE == "right" else 0
+    roi = view[:, x0:x0 + sw]
+    roi[:] = (roi * (1.0 - STRIP_ALPHA)).astype(np.uint8)
+    for i, (g, r) in enumerate(rows):
+        y = i * rh + max(0, (rh - cell - (12 if STRIP_LABELS else 0)) // 2)
+        for j, (name, dirs) in enumerate(((g, STRIP_GESTURE_DIRS), (r[0], STRIP_ACTION_DIRS))):
+            rgb, a = _strip_tile(name, dirs, cell)
+            sub = roi[y:y + cell, j * cell:(j + 1) * cell]
+            sub[:] = (rgb * a + sub * (1.0 - a)).astype(np.uint8)
+        if STRIP_LABELS:
+            cv2.putText(roi, r[0][:18], (2, y + cell + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.35, _WHITE, 1)
+        if STRIP_HILITE and g == cand:
+            cv2.rectangle(roi, (1, i * rh + 1), (sw - 2, (i + 1) * rh - 2), _GREEN, 2)
+            cv2.rectangle(roi, (3, (i + 1) * rh - 7), (3 + int((sw - 6) * min(held, 1.0)), (i + 1) * rh - 4), _GREEN, -1)
+    return sw
+
+
 # ---- Main -------------------------------------------------------------------
 def main():
     mode = DEFAULT_MODE
+    show_strip = SHOW_STRIP
     print(f"\n=== MODE: {mode.upper()} ===\n{MODE_TEXT[mode]}")
     word = RISKY_CONFIRM_WORD if mode == "risky" else "yes"
     ans = input(f"Type '{word}' to approve mode '{mode}': ").strip()
@@ -602,10 +717,13 @@ def main():
     threading.Thread(target=loop.run_forever, daemon=True).start()
     latest = {"img": None, "n": 0}
 
+    cam = {"src": CAMERA_SOURCE}                           # the camera in use (CAMERA_KEY switches it)
+
     async def on_track(track):
         while True:
             frame = await track.recv()
-            latest["img"], latest["n"] = frame.to_ndarray(format="bgr24"), latest["n"] + 1
+            if cam["src"] == "dog":                        # dog video arrives always; used only when selected
+                latest["img"], latest["n"] = frame.to_ndarray(format="bgr24"), latest["n"] + 1
 
     conn = cap = None
     state = {"yaw": None}                                  # latest IMU yaw from the dog
@@ -634,7 +752,7 @@ def main():
                 print(f"Motion mode: {_motion['mode']} ({_motion['source']})")
             if TURN_USE_IMU:
                 conn.datachannel.pub_sub.subscribe(_TOPIC_STATE, on_state)
-            if _DOG_CAM:
+            if _DOG_CAM or "dog" in CAMERA_SOURCES:
                 conn.video.add_track_callback(on_track)
                 conn.video.switchVideoChannel(True)
         asyncio.run_coroutine_threadsafe(setup(), loop).result(timeout=30)
@@ -775,7 +893,7 @@ def main():
                     cv2.putText(view, f"{what} ({pending[2] - now:.0f}s)", (10, 150),
                                 cv2.FONT_HERSHEY_SIMPLEX, 1.0, _YEL, 3)
                 cv2.putText(view, f"{status}   {fps:.0f} fps   {ESTOP_KEY} = STOP   {RESET_KEY} = RESET   {SIT_KEY} = SIT   "
-                            f"m = mode   q = quit"
+                            f"m = mode   {STRIP_KEY} = strip   q = quit"
                             + ("   [DRY RUN]" if DRY_RUN else ""),
                             (10, h0 - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 2)
                 if cand and not fired and (row or not counted):
@@ -784,8 +902,10 @@ def main():
                     cv2.putText(view, cand, (220, 59), cv2.FONT_HERSHEY_SIMPLEX, 0.5, _WHITE, 1)
                 if now < shown_until:
                     cv2.putText(view, shown, (10, 105), cv2.FONT_HERSHEY_SIMPLEX, 1.4, _GREEN, 3)
+                sw = draw_strip(view, mode, cand, held) if show_strip else 0
+                tx = w0 - 260 - (sw if STRIP_SIDE == "right" else 0)   # counters stay left of the strip
                 for k, (name, c) in enumerate(sorted(tally.items())):
-                    cv2.putText(view, f"{name}: {c}", (w0 - 260, 30 + 22 * k),
+                    cv2.putText(view, f"{name}: {c}", (tx, 30 + 22 * k),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.55, _WHITE, 2)
                 if WINDOW_SCALE != 1.0:
                     view = cv2.resize(view, None, fx=WINDOW_SCALE, fy=WINDOW_SCALE)
@@ -811,6 +931,26 @@ def main():
                 mode, msg = pending[1], f"mode approved: {pending[1]}"
                 log.writerow([stamp(), "-", "-", msg])
                 pending, msg_until = None, now + 3.0
+                print(msg)
+            elif key == ord(STRIP_KEY):
+                show_strip = not show_strip
+            elif key == ord(CAMERA_KEY):
+                srcs = [x for x in CAMERA_SOURCES if x != "dog" or conn is not None] or [cam["src"]]
+                nxt = srcs[(srcs.index(cam["src"]) + 1) % len(srcs)] if cam["src"] in srcs else srcs[0]
+                if cap is not None:
+                    cap.release()
+                    cap = None
+                if nxt != "dog":
+                    cap = cv2.VideoCapture(nxt)
+                    if not cap.isOpened():
+                        cap.release()
+                        cap = None
+                cam["src"] = nxt
+                latest["img"] = None                       # no stale frame from the old camera
+                msg = (f"camera: {nxt}" if nxt == "dog" or cap is not None
+                       else f"camera {nxt} could not be opened (press {CAMERA_KEY} again)")
+                msg_until = now + 3.0
+                log.writerow([stamp(), "-", "-", msg])
                 print(msg)
             elif key in (ord("q"), 27):
                 break

@@ -65,6 +65,7 @@ The `ACTIONS` table lists every action we know of (the same table as the keyboar
 | `1` | Reset / Stand up from a fall (L2+X) |
 | `2` | Sit Down (R1+B), blocked in `freeze` |
 | `m`, then `y` | Pick the next mode, then approve it |
+| `c` | Next camera (`CAMERA_SOURCES`: dog/twin camera, laptop camera 0, camera 1) |
 | `q` / Esc | Quit |
 
 ## Setup
