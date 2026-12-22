@@ -36,8 +36,9 @@ Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a re
 
 <table>
 <tr><td align="center"><img src="docs/actions/damping.gif" height="120" alt="Damping (soft e-stop)"><br><code>X</code> Damping (soft e-stop)</td><td align="center"><img src="docs/actions/stand_up.gif" height="120" alt="Stand up / reset"><br><code>both_point_up</code> Stand up / reset</td><td align="center"><img src="docs/actions/sit_down.gif" height="120" alt="Sit Down"><br><code>both_point_down</code> Sit Down</td><td align="center"><img src="docs/actions/stretch.gif" height="120" alt="Stretch"><br>Stretch<br><sub>not mapped in this script</sub></td></tr>
-<tr><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td></tr>
+<tr><td align="center"><img src="docs/actions/shake_hands.gif" height="120" alt="Shake Hands"><br><code>both_palm_up</code> Shake Hands</td><td align="center"><img src="docs/actions/greet.gif" height="120" alt="Greet"><br><code>both_fist</code> Greet</td><td align="center"><img src="docs/actions/love.gif" height="120" alt="Love"><br><code>heart</code> Love</td><td align="center"><img src="docs/actions/reset_from_sit.gif" height="120" alt="Reset from sitting"><br><code>both_point_up</code> Reset from sitting</td></tr>
 <tr><td align="center"><img src="docs/actions/pounce.gif" height="120" alt="Pounce"><br>Pounce<br><sub>not mapped in this script</sub></td><td align="center"><img src="docs/actions/jump_forward.gif" height="120" alt="Jump Forward"><br>Jump Forward<br><sub>not mapped in this script</sub></td><td align="center"><img src="docs/actions/dance.gif" height="120" alt="Dance"><br><code>both_victory</code> Dance</td></tr>
+<tr><td align="center"><img src="docs/actions/wiggle_hips.gif" height="120" alt="Wiggle hips"><br><code>both_rock</code> Wiggle hips<br><sub>untested in this script</sub></td><td align="center"><img src="docs/actions/roll_over.gif" height="120" alt="Roll over"><br><code>both_thumb_down</code> Roll over<br><sub>risky mode only; padded clear area</sub></td><td align="center"><img src="docs/actions/front_flip.gif" height="120" alt="Front flip"><br><code>both_call</code> Front flip<br><sub>risky mode only; padded clear area</sub></td></tr>
 </table>
 
 ## Safety modes
@@ -48,7 +49,7 @@ Rendered in a MuJoCo digital twin of the Go2 from joint motions recorded on a re
 |---|---|
 | `stationary` (default) | Moves in place: sit, stretch, shake hands, greet, love, plus everything in `freeze` |
 | `move` | Jumping, dancing, turns and walking modes, plus everything in `stationary` (gestures are sent directly, no key press, because both hands are busy) |
-| `risky` | Everything, including flips, handstand and two-leg moves. **Locked** unless `ALLOW_RISKY = True`; can only be the start mode (`DEFAULT_MODE`), approved by typing `FLIP`; `m` never switches into it. Only on a large padded clear area. |
+| `risky` | Everything, including flips, handstand and two-leg moves. Chosen like the other modes (`m`, then `y`); `m` cycles stationary → move → risky → freeze. `ALLOW_RISKY = False` removes it completely. Only on a large padded clear area. |
 | `freeze` | No body motion: head light, searchlight, obstacle avoidance on/off, buzzer |
 
 The `ACTIONS` table lists every action we know of (the same table as the keyboard menu). **Rows that are commented out have not yet been tested on our Go2 Air**; the script header lists them. The in-place turns are mapped by default but have not yet been tried on the dog. Sport API actions use the number for the dog's motion mode (`normal` or `mcf`), read once at start with the read-only `motion_switcher` CheckMode request.

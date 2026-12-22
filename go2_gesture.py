@@ -30,9 +30,8 @@ Modes (as in the action menu, go2_keyboard.py)
   stationary : moves IN PLACE (no walking/jumping), plus everything in freeze.
   move       : walking, jumping, dancing, turns. Move-class gestures are sent
                directly (both hands are busy).
-  risky      : flips, handstand, two-leg moves. Only as DEFAULT_MODE, only with
-               ALLOW_RISKY = True, approved in the terminal by typing
-               RISKY_CONFIRM_WORD; key m never switches into it. Padded area only.
+  risky      : flips, roll over, handstand, two-leg moves. Chosen like the other modes
+               (key m, then y) when ALLOW_RISKY = True. Padded, clear area only.
   freeze     : NO body motion. Only light, obstacle avoidance and buzzer.
   The start mode is approved in the terminal by typing 'yes'.
   Actions not allowed in the current mode are shown as "blocked" and not sent.
@@ -55,7 +54,7 @@ Not yet tested on our Go2 Air (update after testing on a padded, clear area):
            default, active, but not yet tried on the dog); all Sport API gaits
   stationary (API): Balance stand, Stand up, Rise from sit, Content, Scrape,
            Wiggle hips, Dance 2
-  risky  : Front, left, right and back flip, Handstand, Walk upright, Stand out, Free jump
+  risky  : Roll over (Wallow), front, left, right and back flip, Handstand, Walk upright, Stand out, Free jump
   freeze : Avoidance on/off, Buzzer
 Sport API numbers depend on the dog's motion mode ("normal" / "mcf"), read once
 at start with the read-only motion_switcher CheckMode request (api 1001).
@@ -70,7 +69,7 @@ the width. The row being held lights up green. Key STRIP_KEY (g) shows/hides it.
 
 v2.11.0: c switches the camera live (CAMERA_SOURCES: dog/twin camera, laptop camera, other cameras).
 
-Author: Emma L. D. Lieker, 2026-12-09 (2.9.4: 2026-12-11; 2.9.5, 2.9.6, 2.10.0: 2026-12-17; 2.11.0: 2026-12-18), Version 2.11.0
+Author: Emma L. D. Lieker, 2026-12-09 (2.9.4: 2026-12-11; 2.9.5, 2.9.6, 2.10.0: 2026-12-17; 2.11.0: 2026-12-18; 2.11.1-2.12.1: 2026-12-19; 2.12.2: 2026-12-22; 2.12.3: 2026-12-22), Version 2.12.3
 """
 
 # =============================================================================
@@ -87,8 +86,7 @@ ROBOT_CONNECT  = True           # False = test gestures with a local camera, no 
 
 DRY_RUN        = False          # True = detect + display only; gestures send nothing (keys still send)
 DEFAULT_MODE   = "stationary" # "stationary" | "move" | "risky" | "freeze"
-ALLOW_RISKY    = False          # False = risky mode cannot be chosen at all
-RISKY_CONFIRM_WORD = "FLIP"     # typed at start to approve risky mode
+ALLOW_RISKY    = True           # True = key m cycles stationary -> move -> risky -> freeze; False = risky never selectable
 CHECK_MOTION_MODE  = True       # read the motion mode once at start (read-only, api 1001)
 MOTION_MODE_FALLBACK = "normal" # used if the read fails: "normal" | "mcf"
 CONFIRM_WINDOW_S = 5.0          # time to press y after m (mode changes)
@@ -107,6 +105,7 @@ PRAYER_TOUCH   = 0.5            # "prayer": knuckles and middle fingertips this 
 ESTOP_HOLD_S   = 0.3            # hold time for gestures mapped to ESTOP_ACTION (shorter)
 ESTOP_GESTURE_IN_DRY_RUN = True # gesture-triggered emergency stop is sent even in DRY_RUN
 HOLD_S         = 0.8            # gesture must be held this long
+DROPOUT_S      = 0.2            # a gesture missing from detection this long or less does not reset its hold
 COOLDOWN_S     = 0.5            # safety margin after an action has finished (measured, see MEASURED_FINISH_S)
 # MEASURED_FINISH_S: seconds from the START of the press until the dog has finished
 # (last body motion), max of 2 recordings per action on the Go2 Air, 2026-12-03
@@ -116,15 +115,18 @@ COOLDOWN_S     = 0.5            # safety margin after an action has finished (me
 MEASURED_FINISH_S = {
     "Sit Down":                     1.2,
     "Reset / Stand up from a fall": 1.2,
-    "Soft emergency stop": 1.5,
+    "Soft emergency stop":          1.5,
     # "Locking Posture / prone":      0.3,   # barely moves on the Air  # REMOVED 2026-12-11: no visible effect on our Go2 Air
-    "Stretch":                      3.8,
+    "Stretch":                      3.9,
     "Shake Hands":                  4.5,
     "Love":                         5.9,
     "Greet":                        6.7,
     "Pounce":                       3.9,
     "Jump Forward":                 4.9,
-    "Dance":                       15.0,   # PROVISIONAL: still moving when the 12 s recording ended
+    "Dance":                       16.5,   # 2026-12-18 20 s recording (old 12 s takes were cut)
+    "Wallow / roll over (API)":     5.5,
+    "Front flip":                   3.8,   # 2026-12-18 takes 1+2: 3.78 / 3.79 s
+    "Wiggle hips (API)":            5.8,
 }
 SKIP_IF_SAME   = False          # True = block repeating the last action; False = same gesture may fire again after the hands change + cooldown
 
@@ -150,6 +152,8 @@ STRIP_IMAGE_ALIASES = {         # only where the file name differs from the rule
     "Soft emergency stop":          "damping",
     "Turn left in place":           "turn_left",
     "Turn right in place":          "turn_right",
+    "Wiggle hips (API)":            "wiggle_hips",
+    "Wallow / roll over (API)":     "roll_over",
 }
 
 # GESTURES: gesture -> action label from ACTIONS (below). This lists EVERY detectable
@@ -170,11 +174,11 @@ GESTURES = {
     # "both_point_out":  "",                            # sideways, away from each other
     # "both_point_in":   "",                            # sideways, toward each other
     "both_victory":    "Dance",                         # V sign with both hands (move mode)
-    # "both_rock":       "",                            # index + pinky
-    # "both_call":       "",                            # thumb + pinky
+    "both_rock":       "Wiggle hips (API)",             # index + pinky (stationary, untested)
+    "both_call":       "Front flip",                    # thumb + pinky (RISKY, untested)
     # "prayer":          "",                            # palms together, fingers up
     # "both_thumb_up":   "",
-    # "both_thumb_down": "",
+    "both_thumb_down": "Wallow / roll over (API)",      # RISKY, untested
     # --- one hand (only when exactly one hand shows a shape) ---------------------
     # "high_five":       "",                            # open hand, fingers up
     # "palm_up":         "",                            # open hand, fingers down or forward
@@ -255,17 +259,17 @@ ACTIONS = [
     # ("Cross step (API)",               [],                 "move",       "api:CrossStep",    5.0),
     # ("Moon walk (API, normal)",        [],                 "move",       "api:MoonWalk",     5.0),
     # ("Bound gait (API)",               [],                 "move",       "api:Bound",        5.0),
-    # ("Wallow / roll over (API)",       [],                 "move",       "api:Wallow",       5.0),
     # --- stationary, Sport API (NOT yet tested) ------------------------------------
     # ("Balance stand (API)",            [],                 "stationary", "api:BalanceStand", 1.5),
     # ("Stand up (API)",                 [],                 "stationary", "api:StandUp",      1.5),
     # ("Rise from sit (API)",            [],                 "stationary", "api:RiseSit",      1.5),
     # ("Content (API)",                  [],                 "stationary", "api:Content",      5.0),
     # ("Scrape (API)",                   [],                 "stationary", "api:Scrape",       5.0),
-    # ("Wiggle hips (API)",              [],                 "stationary", "api:WiggleHips",   5.0),
+    ("Wiggle hips (API)",              [],                 "stationary", "api:WiggleHips",   5.0),
     # ("Dance 2 (API)",                  [],                 "stationary", "api:Dance2",      15.0),
     # --- risky: ALLOW_RISKY + risky mode; padded clear area only (NOT yet tested) -
-    # ("Front flip",                     [],                 "risky",      "api:FrontFlip",    5.0),
+    ("Wallow / roll over (API)",       [],                 "risky",       "api:Wallow",       5.0),
+    ("Front flip",                     [],                 "risky",      "api:FrontFlip",    5.0),
     # ("Left flip",                      [],                 "risky",      "api:LeftFlip",     5.0),
     # ("Right flip (normal only)",       [],                 "risky",      "api:RightFlip",    5.0),
     # ("Back flip",                      [],                 "risky",      "api:BackFlip",     5.0),
@@ -358,7 +362,8 @@ _TOPIC_VUI = "rt/api/vui/request"
 _TOPIC_SPORT = "rt/api/sport/request"   # Sport API: Move 1008, StopMove 1003
 _TOPIC_STATE = "rt/lf/sportmodestate"   # imu_state.rpy[2] = yaw (rad)
 _MODES     = ["freeze", "stationary", "move", "risky"]  # increasing permission
-_MODE_CYCLE = ["stationary", "move", "freeze"]          # key m (never into risky)
+_MODE_CYCLE = [m for m in ("stationary", "move", "risky", "freeze")
+               if m != "risky" or ALLOW_RISKY]          # key m, approved with y
 _CLASSES   = ["always"] + _MODES
 _motion    = {"mode": MOTION_MODE_FALLBACK, "source": "fallback"}
 _NEUTRAL   = {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "keys": 0}
@@ -702,9 +707,8 @@ def main():
     mode = DEFAULT_MODE
     show_strip = SHOW_STRIP
     print(f"\n=== MODE: {mode.upper()} ===\n{MODE_TEXT[mode]}")
-    word = RISKY_CONFIRM_WORD if mode == "risky" else "yes"
-    ans = input(f"Type '{word}' to approve mode '{mode}': ").strip()
-    if (ans.lower() if word == "yes" else ans) != word:
+    ans = input(f"Type 'yes' to approve mode '{mode}': ").strip()
+    if ans.lower() != "yes":
         sys.exit("Mode not approved. Nothing was sent.")
     if not os.path.exists(_MODEL):
         print("Downloading MediaPipe hand model (once)...")
@@ -780,6 +784,7 @@ def main():
 
     t0 = time.monotonic()
     seen_n, last_run, fps = 0, 0.0, 0.0
+    cand_seen = 0.0                              # last time cand was really detected (DROPOUT_S)
     cand, cand_since = None, 0.0                 # current two-hand gesture and its start
     counted, fired = False, False                # this hold: counted / action sent
     tally, shown, shown_until = {}, "", 0.0      # detections per gesture; big label on screen
@@ -806,7 +811,8 @@ def main():
             return f"DRY RUN: would send {row[0]}"
         if busy is not None:
             busy.cancel()
-        busy, busy_dur, last_sent = run_row(row), row[4], row[0]
+        busy, last_sent = run_row(row), row[0]
+        busy_dur = 0.0 if row[3].startswith("turn:") else row[4]   # a turn's future ends when the turn ends
         return f"SENT: {row[0]}"
     try:
         while True:
@@ -847,9 +853,13 @@ def main():
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
 
                 # Gesture with hold time, mode check, cooldown and busy check
-                g2 = gesture(hands, labels, sides, w0, h0)
+                raw = gesture(hands, labels, sides, w0, h0)
+                # brief detection dropout (<= DROPOUT_S): keep holding the same gesture
+                g2 = cand if (not raw and cand and now - cand_seen <= DROPOUT_S) else raw
                 if g2 != cand:
                     cand, cand_since, counted, fired = g2, now, False, False
+                if raw:
+                    cand_seen = now
                 row = _MAP.get(cand)
                 lab = row[0] if row else None
                 is_stop = row is _ESTOP
@@ -899,7 +909,11 @@ def main():
                 if cand and not fired and (row or not counted):
                     cv2.rectangle(view, (10, 45), (10 + int(200 * min(held, 1.0)), 60), _GREEN, -1)
                     cv2.rectangle(view, (10, 45), (210, 60), _WHITE, 1)
-                    cv2.putText(view, cand, (220, 59), cv2.FONT_HERSHEY_SIMPLEX, 0.5, _WHITE, 1)
+                    waiting = (row and held >= 1.0 and allowed(row[2], mode)
+                               and (busy is not None or now < cool_until))
+                    cv2.putText(view, cand + ("" if not waiting else "   WAITING (dog busy) - keep holding"
+                                              if busy is not None else f"   WAITING {cool_until - now:.1f} s - keep holding"),
+                                (220, 59), cv2.FONT_HERSHEY_SIMPLEX, 0.5, _YEL if waiting else _WHITE, 1)
                 if now < shown_until:
                     cv2.putText(view, shown, (10, 105), cv2.FONT_HERSHEY_SIMPLEX, 1.4, _GREEN, 3)
                 sw = draw_strip(view, mode, cand, held) if show_strip else 0
