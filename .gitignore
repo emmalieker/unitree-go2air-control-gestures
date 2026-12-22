@@ -15,3 +15,8 @@ hand_landmarker.task
 
 # dev-only helper scripts, never published
 Misc/
+
+# backups live in ARCHIVE/, never published
+ARCHIVE/
+*_backup.*
+*_before_*
